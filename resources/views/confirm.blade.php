@@ -250,9 +250,12 @@
         <a class="eas default-btn vk" href="/auth/vkontakte"><img style="top: 6px; position: relative;" src="/assets/image/vk_white.svg" width="25" /> Авторизация</a>
     </div>
     <div id="v1">
-        <div class="login-top">Вам есть 18 лет?</div>
-        <div class="login-top"><a class="button" onclick="auth()">Да</a> <a class="button red" href="#">Нет</a></div>
+    <div class="login-top">Вам есть 18 лет?</div>
+    <div class="login-top">
+        <a class="button" href="#" onclick="event.preventDefault(); window.auth(); return false;">Да</a>
+        <a class="button red" href="#" onclick="event.preventDefault(); alert('Доступ запрещен'); return false;">Нет</a>
     </div>
+</div>
     <div style="display: none;" class="col-12 content cards mb-3 p-3">
         <a href="https://t.me/tkr_play">taker telegram</a>
         <h1>TAKER - Официальный сайт TAKER</h1>
@@ -261,81 +264,74 @@
     <p>Cервис мгновенных игр. Бонус при регистрации. Произведем выплаты за 5 минут на любую платежную систему МИР/VISA/MasterCard/СБП/TRC20/QIWI.</p>
     <p>Остерегайтесь мошенников и проверяйте адрес сайта <b><a href="taker4i.casino">TAKER</a></b>!
     </p>
-    <script type="text/javascript">
-        // Делаем функцию auth глобальной, чтобы она была доступна из onclick
-        window.auth = function auth() {
-            var v = document.getElementById("v1");
-            v.style.display = "none";
-            var v2 = document.getElementById("v2");
-            v2.style.display = "block";
+<script type="text/javascript">
+// Объявляем функцию auth глобально
+window.auth = function auth() {
+    console.log('auth() called');
+    
+    var v1 = document.getElementById("v1");
+    if (v1) {
+        v1.style.display = "none";
+        console.log('v1 hidden');
+    }
+    
+    var v2 = document.getElementById("v2");
+    if (v2) {
+        v2.style.display = "block";
+        console.log('v2 shown');
+        
+        // Инициализируем VK OneTap
+        initVKOneTap();
+    }
+    
+    var v3 = document.getElementById("v3");
+    if (v3) {
+        v3.classList.add("hidden");
+    }
+}
+
+function initVKOneTap() {
+    if (typeof VKIDSDK !== 'undefined') {
+        const VKID = window.VKIDSDK;
+        
+        try {
+            VKID.Config.init({
+                app: {{ env('VKONTAKTE_CLIENT_ID') }},
+                redirectUrl: '{{ env('VKONTAKTE_REDIRECT_URI') }}',
+                responseMode: VKID.ConfigResponseMode.Callback,
+                source: VKID.ConfigSource.LOWCODE,
+                scope: ''
+            });
             
-            // Инициализируем OneTap
-            initVKOneTap();
+            const oneTap = new VKID.OneTap();
+            
+            oneTap.render({
+                container: document.getElementById('vkid-container'),
+                fastAuthEnabled: false,
+                showAlternativeLogin: true
+            })
+            .on(VKID.WidgetEvents.ERROR, function(error) {
+                console.error('VK Widget error:', error);
+                // Показываем запасной вариант
+                document.getElementById('v3').classList.remove('hidden');
+            })
+            .on(VKID.OneTapInternalEvents.LOGIN_SUCCESS, function(payload) {
+                console.log('Login success', payload);
+                // Здесь обработка успешного входа
+            });
+            
+        } catch (error) {
+            console.error('VK Init error:', error);
+            document.getElementById('v3').classList.remove('hidden');
         }
+        
+    } else {
+        console.log('VKIDSDK not ready, retrying...');
+        setTimeout(initVKOneTap, 200);
+    }
+}
 
-        function initVKOneTap() {
-            if ('VKIDSDK' in window) {
-                const VKID = window.VKIDSDK;
-
-                VKID.Config.init({
-                    app: {{ env('VKONTAKTE_CLIENT_ID') }},
-                    redirectUrl: '{{ env('VKONTAKTE_REDIRECT_URI') }}',
-                    responseMode: VKID.ConfigResponseMode.Callback,
-                    source: VKID.ConfigSource.LOWCODE,
-                    scope: '',
-                });
-
-                const oneTap = new VKID.OneTap();
-
-                oneTap.render({
-                    container: document.getElementById('vkid-container'),
-                    fastAuthEnabled: false,
-                    showAlternativeLogin: true
-                })
-                .on(VKID.WidgetEvents.ERROR, vkidOnError)
-                .on(VKID.OneTapInternalEvents.LOGIN_SUCCESS, function (payload) {
-                    const code = payload.code;
-                    const deviceId = payload.device_id;
-
-                    VKID.Auth.exchangeCode(code, deviceId)
-                        .then(vkidOnSuccess)
-                        .catch(vkidOnError);
-                });
-
-                function vkidOnSuccess(data) {
-                    console.log('VK Auth success:', data);
-                    $.ajax({
-                        url: '/auth/vkontakte/callback',
-                        type: 'post',
-                        data: JSON.stringify({
-                            access_token: data.access_token,
-                            user_id: data.user_id,
-                            expires_in: data.expires_in || 0
-                        }),
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                        },
-                        dataType: 'json',
-                        success: function (response) {
-                            if (response && response.auth) {
-                                location.reload(true);
-                            } else {
-                                location.href = '/auth/vkontakte';
-                            }
-                        },
-                        error: function() {
-                            location.href = '/auth/vkontakte';
-                        }
-                    });
-                }
-
-                function vkidOnError(error) {
-                    console.error('VK Auth error:', error);
-                }
-            } else {
-                setTimeout(initVKOneTap, 100);
-            }
-        }
-    </script>
+// Объявляем функцию глобально еще раз для надежности
+window.initVKOneTap = initVKOneTap;
+</script>
 </html>
